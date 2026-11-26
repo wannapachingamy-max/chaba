@@ -401,8 +401,8 @@
                 <span class="font-bold text-strawberry text-lg shrink-0" id="summary-pkg-price">฿0.00</span>
             </div>
             <div class="flex flex-col gap-2">
-                <button onclick="copyFullOrderInfo()" id="btn-copy-order-all" disabled class="w-full bg-white text-strawberry border-2 border-strawberry rounded-2xl py-2.5 font-bold shadow-sm hover:bg-blush/40 transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                    <i class="fa-regular fa-copy"></i> คัดลอกข้อมูลสั่งซื้อทั้งหมด
+                <button onclick="sendOrderData(this)" id="btn-send-order-data" disabled class="w-full bg-gradient-to-r from-peach to-strawberry text-white border-2 border-white rounded-2xl py-2.5 font-bold shadow-md hover:brightness-105 transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-paper-plane"></i> ส่งข้อมูล
                 </button>
                 <button onclick="confirmOrderLine()" id="btn-confirm-order" disabled class="w-full bg-[#00D13B] text-white rounded-2xl py-3.5 font-bold shadow-lg shadow-green-400/30 hover:-translate-y-1 transition-all flex items-center justify-center gap-2 text-base border-2 border-white disabled:opacity-50 disabled:cursor-not-allowed pulse-green">
                     <i class="fa-brands fa-line text-xl"></i> สั่งซื้อกับยัยชบาที่ LINE
@@ -755,10 +755,10 @@
             <div id="admin-qsub-incoming" class="hidden">
                 <div class="kawaii-panel fade-in">
                     <div class="flex items-center justify-between gap-2 mb-4 relative z-20">
-                        <h3 class="font-bold text-lg text-arcavia"><i class="fa-solid fa-inbox text-strawberry"></i> ข้อมูลที่ลูกค้ากรอกเข้ามา</h3>
-                        <button onclick="fetchDataFromSupabase()" class="bg-blush text-strawberry text-xs font-bold px-3 py-1.5 rounded-xl border border-precious hover:bg-white shadow-sm"><i class="fa-solid fa-rotate-right mr-1"></i> รีเฟรช</button>
+                        <h3 class="font-bold text-lg text-arcavia"><i class="fa-solid fa-inbox text-strawberry"></i> ข้อมูลที่ลูกค้าส่งเข้ามา</h3>
+                        <button onclick="fetchIncomingOrders(true)" class="bg-blush text-strawberry text-xs font-bold px-3 py-1.5 rounded-xl border border-precious hover:bg-white shadow-sm"><i class="fa-solid fa-rotate-right mr-1"></i> รีเฟรช</button>
                     </div>
-                    <p class="text-xs text-thimble mb-4 relative z-20">เมื่อลูกค้ากรอก UID / เลขทีม / ชื่อในเกม แล้วกดสั่งซื้อ ข้อมูลจะเด้งมาที่นี่ให้แอดมินกดคัดลอกได้เลยค่า</p>
+                    <p class="text-xs text-thimble mb-4 relative z-20">เมื่อลูกค้ากรอก UID / เลขทีม / ชื่อในเกม แล้วกดปุ่ม <b>ส่งข้อมูล</b> รายการจะเด้งมาที่นี่ เมื่อเติมเสร็จแล้วสามารถกด <b>เติมเสร็จ / ลบข้อมูล</b> ออกได้เลยค่า</p>
                     <div class="space-y-3 relative z-20" id="admin-incoming-orders-list"><p class="text-center py-4 text-sm font-bold text-thimble bg-white/50 rounded-2xl">ยังไม่มีข้อมูลลูกค้าเข้ามาค่า</p></div>
                 </div>
             </div>
@@ -890,7 +890,8 @@
             activeHaydayCat: 'ALL',
             recommendedText: '', promotionText: '', howtoText: '',
             currentQueue: '000', queues: [], customerOrders: [], plusOneCount: 0, reviews: [], products: [],
-            hasProductsTable: true, compressedImgBase64: null, currentProduct: null, selectedPackage: null
+            hasProductsTable: true, compressedImgBase64: null, currentProduct: null, selectedPackage: null,
+            lastSentOrderKey: ''
         };
 
         const statusConfig = {
@@ -963,6 +964,10 @@
             btnMng.className = tab === 'manage' ? activeCls : inactiveCls;
             btnInc.className = tab === 'incoming' ? activeIncCls : inactiveIncCls;
             btnHist.className = tab === 'history' ? activeCls : inactiveCls;
+
+            if (tab === 'incoming') {
+                fetchIncomingOrders(false);
+            }
         }
 
         function switchAdminSubTab(tab) {
@@ -1007,6 +1012,19 @@
             navigateMain('view-storefront');
         };
 
+        async function fetchIncomingOrders(showFeedback = false) {
+            try {
+                const { data: incOrders, error } = await supaClient.from('customer_orders').select('*').order('created_at', { ascending: false });
+                if(error) throw error;
+                state.customerOrders = incOrders || [];
+                renderAdminIncomingOrders();
+                if(showFeedback) showToast('อัปเดตข้อมูลลูกค้าล่าสุดแล้วค่า', 'success');
+            } catch(e) {
+                console.warn('customer_orders fetch error:', e);
+                if(showFeedback) showToast('โหลดข้อมูลไม่สำเร็จ (เช็กว่ารัน SQL สร้างตาราง customer_orders แล้วหรือยังน้า)', 'error');
+            }
+        }
+
         async function fetchDataFromSupabase() {
             try {
                 const { data: settings } = await supaClient.from('shop_settings').select('*').eq('id', 1).single();
@@ -1044,10 +1062,7 @@
                 if (queuesData) state.queues = queuesData;
 
                 if(state.isAdminLoggedIn) {
-                    try {
-                        const { data: incOrders, error: incErr } = await supaClient.from('customer_orders').select('*').order('created_at', { ascending: false });
-                        if(!incErr && incOrders) state.customerOrders = incOrders;
-                    } catch(e) { console.warn('customer_orders table not ready yet'); }
+                    await fetchIncomingOrders(false);
                 }
 
                 let revQuery = supaClient.from('reviews').select('*').order('created_at', { ascending: false });
@@ -1066,7 +1081,6 @@
             document.getElementById('display-promotion-text').innerHTML = escapeHtml(state.promotionText).replace(/\n/g, '<br>');
             document.getElementById('display-plus-one').textContent = state.plusOneCount.toLocaleString();
 
-            // ข้อความต้อนรับหน้าหลัก (ข้อ 2)
             const welcomeBox = document.getElementById('display-welcome-text');
             if(state.welcomeText && state.welcomeText.trim() !== '') {
                 welcomeBox.innerHTML = escapeHtml(state.welcomeText).replace(/\n/g, '<br>');
@@ -1082,7 +1096,6 @@
                 return `<div class="flex items-start gap-3 bg-white/60 p-3 rounded-2xl border ${theme.border}"><div class="w-8 h-8 rounded-full ${theme.bg} ${theme.text} font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm">${index + 1}</div><p class="text-sm font-medium text-arcavia leading-relaxed whitespace-pre-line">${escapeHtml(line.trim())}</p></div>`;
             }).join('');
 
-            // แบนเนอร์หน้าร้าน + ลิงก์ (ข้อ 2)
             const storeBannerBox = document.getElementById('storefront-banner-container');
             const storeBannerLink = document.getElementById('storefront-banner-link');
             const storeBannerBadge = document.getElementById('storefront-banner-link-badge');
@@ -1107,7 +1120,6 @@
             const qrBox = document.getElementById('qr-code-display-container');
             if(state.qrCodeImg) { document.getElementById('qr-code-img-display').src = state.qrCodeImg; qrBox.classList.remove('hidden'); } else { qrBox.classList.add('hidden'); }
 
-            // กดกรอบดิส / บรีฟ ๆ (ข้อ 6)
             const dfImgBox = document.getElementById('discord-frame-img-box');
             const dfEmpty = document.getElementById('discord-frame-empty');
             if(state.discordFrameImg) {
@@ -1274,10 +1286,11 @@
             if(!p) return;
             state.currentProduct = p;
             state.selectedPackage = null;
+            state.lastSentOrderKey = '';
             document.getElementById('summary-pkg-name').textContent = 'ยังไม่ได้เลือกแพ็กเกจ';
             document.getElementById('summary-pkg-price').textContent = '฿0.00';
             document.getElementById('btn-confirm-order').disabled = true;
-            document.getElementById('btn-copy-order-all').disabled = true;
+            document.getElementById('btn-send-order-data').disabled = true;
             document.getElementById('detail-name').textContent = p.name;
 
             const badgeEl = document.getElementById('detail-badge');
@@ -1294,7 +1307,6 @@
             if(p.image_url) { imgEl.src = p.image_url; imgEl.classList.remove('hidden'); iconEl.classList.add('hidden'); }
             else { imgEl.classList.add('hidden'); iconEl.classList.remove('hidden'); iconEl.textContent = p.name.charAt(0); }
 
-            // แสดงชื่อแพ็กเกจอยู่บรรทัดเดียวกับราคา (ข้อ 4)
             const gridContainer = document.getElementById('detail-packages-grid');
             if (!p.rates_detail || p.rates_detail.trim() === '') {
                 gridContainer.innerHTML = `<div class="text-center bg-blush/20 p-4 rounded-xl border border-blush text-sm font-medium text-arcavia shadow-inner">แอดมินยังไม่ได้ลงรายละเอียดเรทราคาน้า<br>ทักไลน์สอบถามได้เลยค่า 🍓</div>`;
@@ -1477,7 +1489,7 @@
             document.getElementById('summary-pkg-name').textContent = name;
             document.getElementById('summary-pkg-price').textContent = finalPrice;
             document.getElementById('btn-confirm-order').disabled = false;
-            document.getElementById('btn-copy-order-all').disabled = false;
+            document.getElementById('btn-send-order-data').disabled = false;
         }
 
         function buildOrderSummaryText() {
@@ -1490,19 +1502,59 @@
             return text;
         }
 
-        function copyFullOrderInfo() {
-            const text = buildOrderSummaryText();
-            if(!text) return;
-            copyTextToClipboard(text, 'ข้อมูลสั่งซื้อทั้งหมด');
+        function getCurrentOrderKey(fields) {
+            return JSON.stringify({
+                p: state.currentProduct ? state.currentProduct.name : '',
+                pkg: state.selectedPackage ? state.selectedPackage.name : '',
+                pr: state.selectedPackage ? state.selectedPackage.price : '',
+                f: fields
+            });
+        }
+
+        // ปุ่ม "ส่งข้อมูล" -> บันทึกเข้าตาราง customer_orders ให้เด้งไปที่แท็บ ข้อมูลลูกค้า 📥 หน้าแอดมิน
+        async function sendOrderData(btn) {
+            if(!state.selectedPackage || !state.currentProduct) return;
+            const fields = collectVisibleOrderFields();
+            const hasVisibleInputs = Array.from(document.querySelectorAll('#game-order-fields-container .game-order-input')).some(inp => inp.offsetParent !== null);
+            if(hasVisibleInputs && fields.length === 0) {
+                return showToast('กรุณากรอกข้อมูลสำหรับการเติมเกมก่อนกดส่งข้อมูลนะค้า', 'error');
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังส่งข้อมูล...';
+            try {
+                const { error } = await supaClient.from('customer_orders').insert([{
+                    product_name: state.currentProduct.name,
+                    package_name: state.selectedPackage.name,
+                    price: state.selectedPackage.price,
+                    order_details: fields
+                }]);
+                if(error) throw error;
+
+                state.lastSentOrderKey = getCurrentOrderKey(fields);
+                showToast('ส่งข้อมูลให้แอดมินเรียบร้อยแล้วค่า! 📩', 'success');
+                openModal(
+                    'ส่งข้อมูลเรียบร้อยแล้วค่า!',
+                    `ส่งข้อมูลออเดอร์ ${state.currentProduct.name}\n(${state.selectedPackage.name} - ${state.selectedPackage.price})\nเข้าไปที่หน้าแอดมินเรียบร้อยแล้วน้า 🍓\n\nกดปุ่มสีเขียว "สั่งซื้อกับยัยชบาที่ LINE" เพื่อแจ้งแอดมินได้เลยค่า`,
+                    '📩'
+                );
+            } catch(e) {
+                console.error('sendOrderData error:', e);
+                showToast('ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้งนะค้า', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> ส่งข้อมูล';
+            }
         }
 
         async function confirmOrderLine() {
             if(!state.selectedPackage || !state.currentProduct) return;
             const fields = collectVisibleOrderFields();
             const text = buildOrderSummaryText();
+            const currentKey = getCurrentOrderKey(fields);
 
-            // บันทึกข้อมูลที่ลูกค้ากรอกส่งเข้าหน้าแอดมิน (ข้อ 2 ล่าสุด)
-            if(fields.length > 0) {
+            // ถ้าลูกค้ายังไม่ได้กดปุ่ม "ส่งข้อมูล" ก่อน ให้ส่งเข้าหน้าแอดมินให้อัตโนมัติด้วย (ป้องกันข้อมูลซ้ำถ้ากดไปแล้ว)
+            if(fields.length > 0 && state.lastSentOrderKey !== currentKey) {
                 try {
                     await supaClient.from('customer_orders').insert([{
                         product_name: state.currentProduct.name,
@@ -1510,6 +1562,7 @@
                         price: state.selectedPackage.price,
                         order_details: fields
                     }]);
+                    state.lastSentOrderKey = currentKey;
                 } catch(e) { console.warn('Could not save customer_orders:', e); }
             }
 
@@ -2081,7 +2134,7 @@
         }
 
         // ==========================================
-        // 📥 ข้อมูลลูกค้าที่กรอกเข้ามา (เด้งหน้าแอดมินพร้อมปุ่มคัดลอก)
+        // 📥 ข้อมูลลูกค้าที่ส่งเข้ามา (เด้งหน้าแอดมินพร้อมปุ่มคัดลอก + ลบเมื่อเติมเสร็จ)
         // ==========================================
         function renderAdminIncomingOrders() {
             const box = document.getElementById('admin-incoming-orders-list');
@@ -2093,16 +2146,18 @@
                 else { badge.classList.add('hidden'); }
             }
             if(list.length === 0) {
-                box.innerHTML = '<p class="text-center py-6 text-sm font-bold text-thimble bg-white/50 rounded-2xl">ยังไม่มีข้อมูลลูกค้ากรอกเข้ามาค่า</p>';
+                box.innerHTML = '<p class="text-center py-6 text-sm font-bold text-thimble bg-white/50 rounded-2xl">ยังไม่มีข้อมูลลูกค้าส่งเข้ามาค่า</p>';
                 return;
             }
             box.innerHTML = list.map(o => {
                 const details = Array.isArray(o.order_details) ? o.order_details : [];
-                const detailsHtml = details.map((d, idx) => `
-                    <div class="flex items-center justify-between gap-2 bg-blush/20 px-3 py-1.5 rounded-xl border border-blush text-xs">
-                        <div class="min-w-0 flex-1"><span class="text-thimble font-bold">${escapeHtml(d.label)}:</span> <span class="text-arcavia font-bold break-all">${escapeHtml(d.value)}</span></div>
-                        <button onclick="adminCopySingleDetail(${o.id}, ${idx})" class="shrink-0 bg-white text-strawberry border border-precious px-2 py-0.5 rounded-lg text-[11px] font-bold hover:bg-strawberry hover:text-white"><i class="fa-regular fa-copy"></i> คัดลอก</button>
-                    </div>`).join('');
+                const detailsHtml = details.length > 0
+                    ? details.map((d, idx) => `
+                        <div class="flex items-center justify-between gap-2 bg-blush/20 px-3 py-1.5 rounded-xl border border-blush text-xs">
+                            <div class="min-w-0 flex-1"><span class="text-thimble font-bold">${escapeHtml(d.label)}:</span> <span class="text-arcavia font-bold break-all">${escapeHtml(d.value)}</span></div>
+                            <button onclick="adminCopySingleDetail(${o.id}, ${idx})" class="shrink-0 bg-white text-strawberry border border-precious px-2 py-0.5 rounded-lg text-[11px] font-bold hover:bg-strawberry hover:text-white"><i class="fa-regular fa-copy"></i> คัดลอก</button>
+                        </div>`).join('')
+                    : '<p class="text-xs text-thimble bg-blush/10 px-3 py-1.5 rounded-xl border border-dashed border-blush">ไม่มีช่องกรอกข้อมูลเพิ่มเติม</p>';
                 return `
                     <div class="bg-white/95 border-2 border-strawberry/40 rounded-2xl p-4 shadow-sm space-y-2.5">
                         <div class="flex justify-between items-start gap-2">
@@ -2116,7 +2171,7 @@
                         <div class="flex flex-wrap gap-1.5 pt-2 border-t border-blush/60">
                             <button onclick="adminCopyAllOrderDetails(${o.id})" class="flex-1 bg-strawberry text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-sm"><i class="fa-regular fa-copy mr-1"></i> คัดลอกทั้งหมด</button>
                             <button onclick="adminCreateQueueFromOrder(${o.id})" class="bg-peach text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-sm">นำไปสร้างคิว</button>
-                            <button onclick="adminDeleteIncomingOrder(${o.id})" class="bg-white text-arcavia border border-precious px-3 py-1.5 rounded-xl text-xs font-bold">ลบ</button>
+                            <button onclick="adminDeleteIncomingOrder(${o.id})" class="bg-red-50 text-red-600 border border-red-200 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-xl text-xs font-bold"><i class="fa-solid fa-trash-can mr-1"></i> เติมเสร็จ / ลบข้อมูล</button>
                         </div>
                     </div>`;
             }).join('');
@@ -2147,13 +2202,27 @@
             showToast('ดึงข้อมูลไปช่องสร้างคิวแล้ว กรอกเลขคิวแล้วกดบันทึกได้เลยค่า', 'info');
         }
 
-        async function adminDeleteIncomingOrder(orderId) {
+        function adminDeleteIncomingOrder(orderId) {
+            openModal(
+                'ยืนยันลบข้อมูลลูกค้า',
+                'เติมรายการนี้เสร็จเรียบร้อยแล้ว และต้องการลบข้อมูลลูกค้ารายการนี้ออกใช่ไหมคะ?',
+                '🗑️',
+                `<button onclick="executeDeleteIncomingOrder(${orderId})" class="px-5 py-2 bg-arcavia rounded-full text-white font-bold hover:bg-red-800 transition-colors text-sm shadow-md">เติมเสร็จแล้ว ลบเลย</button><button onclick="closeModal()" class="px-5 py-2 bg-blush rounded-full text-strawberry font-bold hover:bg-precious transition-colors text-sm border border-precious">ยกเลิก</button>`
+            );
+        }
+
+        async function executeDeleteIncomingOrder(orderId) {
+            closeModal();
             try {
-                await supaClient.from('customer_orders').delete().eq('id', orderId);
+                const { error } = await supaClient.from('customer_orders').delete().eq('id', orderId);
+                if(error) throw error;
                 state.customerOrders = state.customerOrders.filter(x => x.id !== orderId);
                 renderAdminIncomingOrders();
-                showToast('ลบรายการแล้ว', 'success');
-            } catch(e) { showToast('ลบไม่สำเร็จ', 'error'); }
+                showToast('ลบข้อมูลลูกค้ารายการนี้เรียบร้อยแล้วค่า ✅', 'success');
+            } catch(e) {
+                console.error(e);
+                showToast('ลบข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+            }
         }
 
         // ==========================================
