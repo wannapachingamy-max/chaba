@@ -1450,7 +1450,10 @@
                 html += buildCopyInput('gf-sd-id', 'ไอดีผู้เล่น (Speed Drifters)', 'กรอกไอดีผู้เล่น');
             } else if(n.includes('super sus')) {
                 html += buildCopyInput('gf-ss-id', 'ไอดีผู้เล่น (Super Sus)', 'กรอกไอดีผู้เล่น');
-            } else if(p.type === 'game' || p.type === 'hayday') {
+            } else if(p.type === 'hayday' || n.includes('hay day') || n.includes('hayday') || n.includes('เฮเดย์') || n.includes('เฮย์เดย์')) {
+                html += buildCopyInput('gf-hd-buyer', 'ชื่อผู้สั่งซื้อ', 'กรอกชื่อผู้สั่งซื้อ');
+                html += buildCopyInput('gf-hd-farm', '#ฟาร์ม', 'กรอก #ฟาร์ม');
+            } else if(p.type === 'game') {
                 html += buildCopyInput('gf-gen-uid', 'UID / ชื่อผู้ใช้งานในเกม', 'กรอก UID หรือชื่อในเกม');
             }
 
